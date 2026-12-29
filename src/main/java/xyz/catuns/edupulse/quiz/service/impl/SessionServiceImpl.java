@@ -36,9 +36,9 @@ public class SessionServiceImpl implements SessionService {
     private final QuestionRepository questionRepository;
 
     @Override
-    public StartSessionResponse startSession(StartSessionRequest request) {
+    public StartSessionResponse startSession(UUID studentId, StartSessionRequest request) {
         Session session;
-        List<Session> activeSessions = repository.findActiveByStudentIdAndTopicId(request.studentId(), request.topicId());
+        List<Session> activeSessions = repository.findActiveByStudentIdAndTopicId(studentId, request.topicId());
         if (!activeSessions.isEmpty()) {
             log.debug("Found existing sessions");
             session = activeSessions.getFirst();
@@ -55,7 +55,7 @@ public class SessionServiceImpl implements SessionService {
                             .formatted(topic.getSkill())));
 
             // Create session entity
-            session = mapper.toEntity(request, firstQuestion);
+            session = mapper.toEntity(studentId, firstQuestion);
         }
 
         session = repository.save(session);
@@ -68,23 +68,23 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
-    public List<SessionResponse> getAllSessions(SessionSearchCriteria criteria) {
-        Specification<Session> specification = SessionSpecification.fromCriteria(criteria);
+    public List<SessionResponse> getAllSessions(UUID studentId, SessionSearchCriteria criteria) {
+        Specification<Session> specification = SessionSpecification.of(studentId, criteria);
         List<Session> all = repository.findAll(specification);
         return mapper.toResponseList(all);
     }
 
     @Override
-    public SessionResponse getSession(UUID sessionId) {
-        Session session = this.repository.findById(sessionId)
+    public SessionResponse getSession(UUID studentId, UUID sessionId) {
+        Session session = repository.findByIdAndStudentId(sessionId, studentId)
                 .orElseThrow(() -> new NotFoundException("No session with id"));
 
         return mapper.toResponse(session);
     }
 
     @Override
-    public SendSessionEventResponse sendSessionEvent(SendSessionEventRequest request) {
-        Session session = repository.findById(request.sessionId())
+    public SendSessionEventResponse sendSessionEvent(UUID studentId, SendSessionEventRequest request) {
+        Session session = repository.findByIdAndStudentId(request.sessionId(), studentId)
                 .orElseThrow(() -> new NotFoundException("No session with id"));
         session.setStatus(request.eventType());
         SessionEvent sessionEvent = mapper.toSessionEvent(session);

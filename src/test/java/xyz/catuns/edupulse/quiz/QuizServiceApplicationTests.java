@@ -6,6 +6,7 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -20,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -41,14 +43,21 @@ class QuizServiceApplicationTests {
     @Autowired
     MockMvc mvc;
 
+    /** A database Hibernate created before Flyway was added: the V1 tables, rows, and no history. */
     @Test
-    void databaseFromBeforeFlywayStartsAtTheBaseline(@Autowired Flyway flyway, @Autowired JdbcTemplate jdbc) {
-        jdbc.execute("DROP TABLE flyway_schema_history");
+    void databaseFromBeforeFlywayKeepsItsDataAndGetsLaterMigrations(@Autowired Flyway flyway, @Autowired JdbcTemplate jdbc) {
+        FluentConfiguration old = Flyway.configure().configuration(flyway.getConfiguration()).schemas("old");
+        old.target("1").load().migrate();
+        jdbc.execute("DROP TABLE old.flyway_schema_history");
+        jdbc.execute("INSERT INTO old.students (id, created_at, updated_at, email, pwd_hash) "
+                + "VALUES (gen_random_uuid(), now(), now(), 'old@example.com', 'x')");
 
-        flyway.migrate();
+        old.target("latest").load().migrate();
 
-        assertThat(jdbc.queryForList("SELECT type FROM flyway_schema_history WHERE version = '1'", String.class))
-                .containsExactly("BASELINE");
+        assertThat(jdbc.queryForList("SELECT type FROM old.flyway_schema_history ORDER BY installed_rank", String.class))
+                .startsWith("BASELINE", "SQL").doesNotContain("SCHEMA");
+        assertThat(jdbc.queryForObject("SELECT email FROM old.students WHERE idp_subject IS NULL", String.class))
+                .isEqualTo("old@example.com");
     }
 
     @ParameterizedTest
@@ -58,7 +67,7 @@ class QuizServiceApplicationTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/quiz/topics", "/api/quiz/sessions", "/api/students/anyone", "/actuator/metrics"})
+    @ValueSource(strings = {"/api/quiz/topics", "/api/quiz/sessions", "/api/quiz/questions/next", "/actuator/metrics"})
     void everythingElseNeedsAToken(String path) throws Exception {
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
     }
@@ -80,10 +89,11 @@ class QuizServiceApplicationTests {
     }
 
     @Test
-    void missingStudentIsAProblemResponse() throws Exception {
-        mvc.perform(get("/api/students/nobody").header("Authorization", token("auth-service", SECRET, Duration.ofHours(1))))
+    void missingSessionIsAProblemResponse() throws Exception {
+        mvc.perform(get("/api/quiz/sessions/" + UUID.randomUUID())
+                        .header("Authorization", token("auth-service", SECRET, Duration.ofHours(1))))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.detail").value("No student named nobody"));
+                .andExpect(jsonPath("$.detail").value("No session with id"));
     }
 
     @Test

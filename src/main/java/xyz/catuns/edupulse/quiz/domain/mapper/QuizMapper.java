@@ -59,9 +59,9 @@ public abstract class QuizMapper {
     }
 
     private String buildSkillTag(Question question) {
-        return toKebabCase(question.getTopic().getSkill())
-                + "."
-                + toKebabCase(question.getTag());
+        String skill = toKebabCase(question.getTopic().getSkill());
+        String tag = question.getTag();
+        return tag == null || tag.isBlank() ? skill : skill + "." + toKebabCase(tag);
     }
 
     @Mapping(target = "isCorrect", source = "quizAnswer.isCorrect")

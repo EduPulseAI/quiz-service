@@ -8,7 +8,6 @@ import xyz.catuns.edupulse.common.messaging.events.EventEnvelope;
 import xyz.catuns.edupulse.common.messaging.events.session.SessionEvent;
 import xyz.catuns.edupulse.quiz.domain.dto.session.SendSessionEventResponse;
 import xyz.catuns.edupulse.quiz.domain.dto.session.SessionResponse;
-import xyz.catuns.edupulse.quiz.domain.dto.session.StartSessionRequest;
 import xyz.catuns.edupulse.quiz.domain.dto.session.StartSessionResponse;
 import xyz.catuns.edupulse.quiz.domain.entity.Question;
 import xyz.catuns.edupulse.quiz.domain.entity.Session;
@@ -34,14 +33,14 @@ public abstract class SessionMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
-    @Mapping(target = "studentId", source = "request.studentId")
+    @Mapping(target = "studentId", source = "studentId")
     @Mapping(target = "instructorId", ignore = true)
     @Mapping(target = "currentQuestion", source = "firstQuestion")
     @Mapping(target = "currentDifficulty", source = "firstQuestion.difficultyLevel")
     @Mapping(target = "startedAt", expression = "java(java.time.Instant.now())")
     @Mapping(target = "endedAt", ignore = true)
     @Mapping(target = "status", constant = "STARTED")
-    public abstract Session toEntity(StartSessionRequest request, Question firstQuestion);
+    public abstract Session toEntity(UUID studentId, Question firstQuestion);
 
     @Mapping(target = "sessionId", source = "id")
     @Mapping(target = "startedAt", expression = "java(session.getStartedAt().toEpochMilli())")

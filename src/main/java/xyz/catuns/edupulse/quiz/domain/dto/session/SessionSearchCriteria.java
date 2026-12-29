@@ -4,10 +4,8 @@ import xyz.catuns.edupulse.common.messaging.events.session.SessionEventType;
 import xyz.catuns.edupulse.quiz.domain.entity.DifficultyLevel;
 
 import java.util.List;
-import java.util.UUID;
 
 public record SessionSearchCriteria(
-        UUID studentId,
         List<SessionEventType> hasStatus,
         List<SessionEventType> ignoreStatus,
         DifficultyLevel minDifficultyLevel,

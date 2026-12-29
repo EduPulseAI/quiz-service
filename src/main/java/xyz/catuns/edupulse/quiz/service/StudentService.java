@@ -1,10 +1,11 @@
 package xyz.catuns.edupulse.quiz.service;
 
-import xyz.catuns.edupulse.quiz.domain.dto.student.CreateStudentRequest;
-import xyz.catuns.edupulse.quiz.domain.dto.student.StudentResponse;
+import org.springframework.security.oauth2.jwt.Jwt;
+
+import java.util.UUID;
 
 public interface StudentService {
-    StudentResponse createStudent(CreateStudentRequest request);
 
-    StudentResponse getStudentByName(String studentName);
+    /** The student the token belongs to, created on their first request. */
+    UUID currentStudentId(Jwt token);
 }

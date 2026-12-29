@@ -1,5 +1,8 @@
 package xyz.catuns.edupulse.quiz.controller;
 
+import xyz.catuns.edupulse.quiz.service.StudentService;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,6 +23,7 @@ import java.util.UUID;
 public class SessionController {
 
     private final SessionService sessionService;
+    private final StudentService studentService;
 
     @PostMapping(value = "/start")
     @Operation(
@@ -29,9 +33,10 @@ public class SessionController {
             responseCode = "201",
             description = "HTTP Status CREATED")
     public ResponseEntity<StartSessionResponse> startSession(
+            @AuthenticationPrincipal Jwt token,
             @RequestBody StartSessionRequest request
     ){
-        StartSessionResponse response = sessionService.startSession(request);
+        StartSessionResponse response = sessionService.startSession(studentService.currentStudentId(token), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -43,10 +48,11 @@ public class SessionController {
             responseCode = "200",
             description = "HTTP Status OK")
     public ResponseEntity<List<SessionResponse>> getAllSessions(
+            @AuthenticationPrincipal Jwt token,
             @ModelAttribute SessionSearchCriteria criteria
     ){
 
-        List<SessionResponse> response = sessionService.getAllSessions(criteria);
+        List<SessionResponse> response = sessionService.getAllSessions(studentService.currentStudentId(token), criteria);
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 
@@ -58,10 +64,11 @@ public class SessionController {
             responseCode = "200",
             description = "HTTP Status OK")
     public ResponseEntity<SessionResponse> getSession(
+            @AuthenticationPrincipal Jwt token,
             @PathVariable("id") UUID sessionId
     ){
 
-        SessionResponse response = sessionService.getSession(sessionId);
+        SessionResponse response = sessionService.getSession(studentService.currentStudentId(token), sessionId);
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 
@@ -73,9 +80,10 @@ public class SessionController {
             responseCode = "202",
             description = "HTTP Status ACCEPTED")
     public ResponseEntity<SendSessionEventResponse> sendSessionEvent(
+            @AuthenticationPrincipal Jwt token,
             @RequestBody SendSessionEventRequest request
     ) {
-        SendSessionEventResponse response = sessionService.sendSessionEvent(request);
+        SendSessionEventResponse response = sessionService.sendSessionEvent(studentService.currentStudentId(token), request);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
     }
 }

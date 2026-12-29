@@ -89,7 +89,7 @@ jwt:
   trust:
     issuers:
       # auth-service (jwt starter 1.x) signs with the shared secret and sets no audience.
-      # Auth0 joins it in phase 2, and it goes in phase 4.
+      # Removed in phase 4. The auth0 profile below adds Auth0; its list replaces this one.
       - issuer: auth-service
         secret: ${JWT_SECRET}
         audiences: []
@@ -111,3 +111,26 @@ management:
       enabled: true
     readinessState:
       enabled: true
+
+---
+
+spring:
+  config:
+    activate:
+      on-profile: auth0
+jwt:
+  trust:
+    issuers:
+      - issuer: auth-service
+        secret: ${JWT_SECRET}
+        audiences: []
+        authorities:
+          claim: authorities
+      # The issuer ends with a slash, as in Auth0's tokens: https://TENANT.us.auth0.com/
+      - issuer: ${AUTH0_ISSUER}
+        jwk-set-uri: ${AUTH0_JWKS_URI:${AUTH0_ISSUER}.well-known/jwks.json}
+        audiences: ${AUTH0_AUDIENCE}
+        # Set by the login action, infra/auth0/post-login.js in the edupulse repository
+        authorities:
+          claim: edupulse_roles
+          prefix: ROLE_
