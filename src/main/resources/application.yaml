@@ -130,7 +130,6 @@ jwt:
       - issuer: ${AUTH0_ISSUER}
         jwk-set-uri: ${AUTH0_JWKS_URI:${AUTH0_ISSUER}.well-known/jwks.json}
         audiences: ${AUTH0_AUDIENCE}
-        # Set by the login action, infra/auth0/post-login.js in the edupulse repository
+        # The permissions of the user's Auth0 roles, each as SCOPE_<permission>
         authorities:
-          claim: edupulse_roles
-          prefix: ROLE_
+          preset: auth0

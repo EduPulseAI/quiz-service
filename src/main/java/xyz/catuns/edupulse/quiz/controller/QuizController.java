@@ -1,5 +1,6 @@
 package xyz.catuns.edupulse.quiz.controller;
 
+import xyz.catuns.edupulse.quiz.config.CandidateAccess;
 import xyz.catuns.edupulse.quiz.service.StudentService;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -19,6 +20,7 @@ import xyz.catuns.edupulse.quiz.service.QuizService;
 
 @RequiredArgsConstructor
 @RestController
+@CandidateAccess
 @RequestMapping("/api/quiz")
 @Tag(name = "Quiz API")
 public class QuizController {

@@ -10,12 +10,14 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import xyz.catuns.edupulse.quiz.config.CandidateAccess;
 import xyz.catuns.edupulse.quiz.domain.dto.topic.CreateTopicRequest;
 import xyz.catuns.edupulse.quiz.domain.dto.topic.TopicResponse;
 import xyz.catuns.edupulse.quiz.service.TopicService;
 
 @RequiredArgsConstructor
 @RestController
+@CandidateAccess
 @RequestMapping("/api/quiz/topics")
 @Tag(name = "Topic API")
 public class TopicController {
