@@ -50,10 +50,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Sign-in cases S1, S3 and L3 of the test matrix, and session ownership. */
+/** Sign-in cases S1, S3, S4 and L3 of the test matrix, session ownership, and option sets (M4). */
 @SpringBootTest(properties = {
         "JWT_SECRET=" + QuizServiceApplicationTests.SECRET,
         "AUTH0_ISSUER=" + StudentIdentityTests.AUTH0, "AUTH0_AUDIENCE=" + StudentIdentityTests.AUDIENCE,
@@ -67,6 +68,8 @@ class StudentIdentityTests {
 
     static final String AUTH0 = "https://tenant.example.auth0.com/";
     static final String AUDIENCE = "https://api.edupulse.test";
+
+    static final String OPTIONS = "{\"options\":[{\"text\":\"Heap\",\"correct\":true},{\"text\":\"Stack\"}]}";
 
     static final RSAKey KEY = key();
     static final HttpServer JWKS = jwks();
@@ -200,6 +203,72 @@ class StudentIdentityTests {
                 .containsExactly("spring-boot", "spring-boot.auto-config");
     }
 
+    @Test
+    void optionSetsNeedTheirOwnPermissions() throws Exception {
+        String path = "/api/quiz/admin/questions/" + UUID.randomUUID() + "/versions/1/options";
+        for (String token : List.of(auth0("github|1", null), authService("a"), auth0("github|1", null, "options:read"))) {
+            send(put(path).contentType(MediaType.APPLICATION_JSON).content(OPTIONS), token).andExpect(status().isForbidden());
+        }
+        for (String token : List.of(auth0("github|1", null), authService("a"))) {
+            send(get(path), token).andExpect(status().isForbidden());
+        }
+        send(put(path).contentType(MediaType.APPLICATION_JSON).content(OPTIONS), auth0("github|2", null, "options:write"))
+                .andExpect(status().isOk());
+        send(get(path), auth0("github|3", null, "options:read")).andExpect(status().isOk());
+    }
+
+    @Test
+    void quizNeedsThePermissionToTakeIt() throws Exception {
+        String token = auth0("github|1", null, "options:read");
+        for (String path : List.of("/api/quiz/sessions", "/api/quiz/topics",
+                "/api/quiz/questions/next?difficulty=EASY&sessionId=" + UUID.randomUUID())) {
+            send(get(path), token).andExpect(status().isForbidden());
+        }
+        submit(UUID.randomUUID().toString(), token).andExpect(status().isForbidden());
+        assertThat(studentCount()).isZero();
+    }
+
+    @Test
+    void newestOptionSetIsCurrentAndTheOlderOneStays() throws Exception {
+        UUID question = UUID.randomUUID();
+        String path = "/api/quiz/admin/questions/" + question + "/versions/2/options";
+        String editor = auth0("github|1", null, "options:read", "options:write");
+        send(get(path), editor).andExpect(status().isNotFound());
+
+        send(put(path).contentType(MediaType.APPLICATION_JSON).content(OPTIONS), editor)
+                .andExpect(jsonPath("$.source").value("MANUAL"));
+        send(put(path).contentType(MediaType.APPLICATION_JSON).content(OPTIONS
+                .replace("Heap", "Metaspace").replace("}]", "}],\"source\":\"AI\"")), editor).andExpect(status().isOk());
+
+        String body = send(get(path), editor).andExpect(status().isOk())
+                .andExpect(jsonPath("$.options.length()").value(2))
+                .andExpect(jsonPath("$.source").value("AI"))
+                .andReturn().getResponse().getContentAsString();
+        String correct = JsonPath.read(body, "$.correctOptionId");
+        assertThat(JsonPath.<List<String>>read(body, "$.options[?(@.id == '" + correct + "')].text")).containsExactly("Metaspace");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM mcq_option_set WHERE question_id = ?", Integer.class, question))
+                .isEqualTo(2);
+        send(get(path.replace("/2/", "/3/")), editor).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void refusesOptionSetsThatCannotBeAnswered() throws Exception {
+        String path = "/api/quiz/admin/questions/" + UUID.randomUUID() + "/versions/1/options";
+        String editor = auth0("github|1", null, "options:read", "options:write");
+        for (String body : List.of(
+                "{}",
+                "{\"options\":[{\"text\":\"Only\",\"correct\":true}]}",
+                "{\"options\":[{\"text\":\"A\"},{\"text\":\"B\"}]}",
+                "{\"options\":[{\"text\":\"A\",\"correct\":true},{\"text\":\"B\",\"correct\":true}]}",
+                "{\"options\":[{\"text\":\"A\",\"correct\":true},{\"text\":\" A \"}]}",
+                "{\"options\":[{\"text\":\"A\",\"correct\":true},{\"text\":\" \"}]}",
+                "{\"options\":[{\"text\":\"A\",\"correct\":true},null]}")) {
+            send(put(path).contentType(MediaType.APPLICATION_JSON).content(body), editor).andExpect(status().isBadRequest());
+        }
+        send(put(path.replace("/1/", "/0/")).contentType(MediaType.APPLICATION_JSON).content(OPTIONS), editor)
+                .andExpect(status().isBadRequest());
+    }
+
     private ResultActions submit(String session, String token) throws Exception {
         return send(post("/api/quiz/answer/submit").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"sessionId\":\"%s\",\"answerId\":\"%s\"}".formatted(session, rightAnswer)), token);
@@ -231,8 +300,9 @@ class StudentIdentityTests {
         return right;
     }
 
-    private static String auth0(String subject, String email) throws Exception {
+    private static String auth0(String subject, String email, String... permissions) throws Exception {
         return sign(claims(AUTH0, subject).audience(AUDIENCE).claim("email", email)
+                .claim("permissions", permissions.length == 0 ? List.of("quiz:take") : List.of(permissions))
                 .expirationTime(Date.from(Instant.now().plusSeconds(600))), KEY);
     }
 
