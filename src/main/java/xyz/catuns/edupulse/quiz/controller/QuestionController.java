@@ -37,6 +37,7 @@ public class QuestionController {
     public ResponseEntity<CompletableFuture<GenerateQuestionsResponse>> generateQuestions(
             @RequestBody GenerateQuestionsRequest request
     ){
+        questionGenerationService.requireEnabled();
         CompletableFuture<GenerateQuestionsResponse> response = questionGenerationService.generateQuestions(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }

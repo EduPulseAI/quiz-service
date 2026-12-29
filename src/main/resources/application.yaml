@@ -4,16 +4,20 @@ app:
     max-pool-size: 16
     queue-capacity: 100
     thread-name-prefix: question-gen-
+base:
   kafka:
-    partitions: 1
     topics:
-      answer: quiz.answers
-      session: session.events
-    replicas: 3
-  open-api:
-    description: @project.description@
-    title: @project.name@
-    version: @project.version@
+      answer:
+        name: quiz.answers
+      session:
+        name: session.events
+    defaults:
+      # Topics are created outside the service, as before
+      create: false
+  openapi:
+    description: '@project.description@'
+    title: '@project.name@'
+    version: '@project.version@'
 spring:
   cache:
     type: redis
@@ -47,8 +51,6 @@ spring:
     producer:
       retries: 10
       acks: all
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
       properties:
         delivery.timeout: 60000
         request.timeout.ms: 30000
@@ -58,27 +60,41 @@ spring:
     bootstrap-servers: ${BOOTSTRAP_SERVERS:localhost:9092}
   profiles:
     active: dev
+  flyway:
+    # Databases from before Flyway already have the V1 tables, so they start at version 1
+    baseline-on-migrate: true
+    baseline-version: 1
   jpa:
+    hibernate:
+      ddl-auto: validate
     properties:
       hibernate:
         format_sql: true
         show_sql: false
-  ai.vertex.ai:
-    gemini:
-      chat:
-        options:
-          model: ${GEMINI_MODEL:gemini-2.5-flash}
-          response-mime-type: application/json
+  ai:
+    model:
+      # Question generation is paused. Set to google-genai to switch it on; it then needs Google credentials.
+      chat: ${AI_CHAT_MODEL:none}
+    google.genai:
+      vertex-ai: true
       project-id: ${GCP_PROJECT_ID:edupulse-483220}
       location: ${GCP_REGION:us-central1}
-      # credentials-uri is optional - if not set, uses Application Default Credentials (ADC)
-      # For Cloud Run: ADC is automatic via service account
-      # For local dev: use 'gcloud auth application-default login' or set GOOGLE_APPLICATION_CREDENTIALS
+      # Optional. When empty, uses Application Default Credentials (the service account on Cloud Run)
       credentials-uri: ${VERTEX_AI_CREDENTIALS_URI:}
+      chat:
+        model: ${GEMINI_MODEL:gemini-2.5-flash}
+        response-mime-type: application/json
 jwt:
-  security:
-    public-paths: /**
-#    public-paths: /swagger-ui/**, /v3/api-docs/**, /actuator/health/**, /error/**, /api/students/**
+  issuer: ${spring.application.name}
+  trust:
+    issuers:
+      # auth-service (jwt starter 1.x) signs with the shared secret and sets no audience.
+      # Auth0 joins it in phase 2, and it goes in phase 4.
+      - issuer: auth-service
+        secret: ${JWT_SECRET}
+        audiences: []
+        authorities:
+          claim: authorities
 management:
   endpoints:
     web:

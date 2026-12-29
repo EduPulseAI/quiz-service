@@ -1,11 +1,10 @@
 package xyz.catuns.edupulse.quiz.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.prompt.PromptTemplate;
-import org.springframework.ai.converter.BeanOutputConverter;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.scheduling.annotation.Async;
@@ -22,6 +21,7 @@ import xyz.catuns.edupulse.quiz.domain.mapper.QuestionMapper;
 import xyz.catuns.edupulse.quiz.domain.mapper.TopicMapper;
 import xyz.catuns.edupulse.quiz.domain.repository.QuestionRepository;
 import xyz.catuns.edupulse.quiz.domain.repository.TopicRepository;
+import xyz.catuns.edupulse.quiz.exception.GeminiGenerationException;
 import xyz.catuns.edupulse.quiz.service.QuestionGenerationService;
 
 import java.util.HashMap;
@@ -35,7 +35,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class QuestionGenerationServiceImpl implements QuestionGenerationService {
 
-    private final ChatClient chatClient;
+    /* absent while generation is paused */
+    private final ObjectProvider<ChatClient> chatClient;
 
     @Value("classpath:prompts/question-generation.st")
     private Resource questionGenerationPromptResource;
@@ -47,6 +48,13 @@ public class QuestionGenerationServiceImpl implements QuestionGenerationService 
     /* mappers */
     private final QuestionMapper questionMapper;
     private final TopicMapper topicMapper;
+
+    @Override
+    public void requireEnabled() {
+        if (chatClient.getIfAvailable() == null) {
+            throw new GeminiGenerationException("Question generation is paused");
+        }
+    }
 
     @Override
     @Async("questionGeneratorExecutor")
@@ -110,7 +118,7 @@ public class QuestionGenerationServiceImpl implements QuestionGenerationService 
         PromptTemplate promptTemplate = new PromptTemplate(questionGenerationPromptResource);
         Map<String, Object> promptParams = buildPromptParameters(request);
 
-        return  chatClient.prompt()
+        return chatClient.getObject().prompt()
                 .user(userSpec -> userSpec.text(promptTemplate.render(promptParams)))
                 .call()
                 .entity(GeminiQuestionResponse.class);
