@@ -7,11 +7,11 @@ import java.util.UUID;
 
 public interface SessionService {
 
-    StartSessionResponse startSession(StartSessionRequest request);
+    StartSessionResponse startSession(UUID studentId, StartSessionRequest request);
 
-    List<SessionResponse> getAllSessions(SessionSearchCriteria criteria);
+    List<SessionResponse> getAllSessions(UUID studentId, SessionSearchCriteria criteria);
 
-    SessionResponse getSession(UUID sessionId);
+    SessionResponse getSession(UUID studentId, UUID sessionId);
 
-    SendSessionEventResponse sendSessionEvent(SendSessionEventRequest request);
+    SendSessionEventResponse sendSessionEvent(UUID studentId, SendSessionEventRequest request);
 }

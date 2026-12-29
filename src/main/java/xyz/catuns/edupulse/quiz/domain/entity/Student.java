@@ -6,18 +6,21 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
+/** Identified by the issuer and subject of their token, never by email. */
 @Getter
 @Setter
 @Entity
 @Table(name = "students")
 public class Student extends BaseEntity {
 
-    @Column(name = "email", nullable = false, unique = true)
-    private String email;
+    @Column(name = "idp_issuer")
+    private String idpIssuer;
 
-    /** Never checked. Kept because the column is required; it goes when students are keyed by issuer and subject. */
-    @Column(name = "pwd_hash", nullable = false)
-    private String password;
+    @Column(name = "idp_subject")
+    private String idpSubject;
+
+    @Column(name = "email")
+    private String email;
 
     @Column(name = "name")
     private String name;

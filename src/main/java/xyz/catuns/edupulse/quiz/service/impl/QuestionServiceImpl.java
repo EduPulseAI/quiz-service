@@ -28,8 +28,8 @@ public class QuestionServiceImpl implements QuestionService {
     private final QuestionMapper questionMapper;
 
     @Override
-    public QuestionResponse getNextQuestion(UUID sessionId, DifficultyLevel difficulty) {
-        Session session = sessionRepository.findById(sessionId)
+    public QuestionResponse getNextQuestion(UUID studentId, UUID sessionId, DifficultyLevel difficulty) {
+        Session session = sessionRepository.findByIdAndStudentId(sessionId, studentId)
                 .orElseThrow(() -> new NotFoundException(("No session with id")));
 
         // Get recent question ids from redis

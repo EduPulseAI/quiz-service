@@ -1,5 +1,8 @@
 package xyz.catuns.edupulse.quiz.controller;
 
+import xyz.catuns.edupulse.quiz.service.StudentService;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,6 +24,7 @@ import xyz.catuns.edupulse.quiz.service.QuizService;
 public class QuizController {
 
     private final QuizService quizService;
+    private final StudentService studentService;
 
     @PostMapping(value = "/answer/submit")
     @Operation(
@@ -30,9 +34,10 @@ public class QuizController {
             responseCode = "200",
             description = "HTTP Status OK")
     public ResponseEntity<SubmitAnswerResponse> submitAnswer(
+            @AuthenticationPrincipal Jwt token,
             @RequestBody SubmitAnswerRequest request
     ) {
-        SubmitAnswerResponse response = quizService.submitAnswer(request);
+        SubmitAnswerResponse response = quizService.submitAnswer(studentService.currentStudentId(token), request);
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 }

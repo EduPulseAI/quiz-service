@@ -6,5 +6,5 @@ import xyz.catuns.edupulse.quiz.domain.entity.DifficultyLevel;
 import java.util.UUID;
 
 public interface QuestionService {
-    QuestionResponse getNextQuestion(UUID sessionId, DifficultyLevel difficulty);
+    QuestionResponse getNextQuestion(UUID studentId, UUID sessionId, DifficultyLevel difficulty);
 }

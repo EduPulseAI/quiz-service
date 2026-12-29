@@ -14,16 +14,11 @@ public final class SessionSpecification {
 
     private SessionSpecification() {}
 
-    public static Specification<Session> fromCriteria(SessionSearchCriteria criteria) {
-        Specification<Session> spec = Specification.unrestricted();
+    public static Specification<Session> of(UUID studentId, SessionSearchCriteria criteria) {
+        Specification<Session> spec = hasStudentId(studentId);
 
         // difficulty between min and max (always present in your record)
 //        spec = spec.and(hasDifficultyBetween(criteria.minDifficultyLevel(), criteria.maxDifficultyLevel()));
-
-        // filter by student id (only if not null)
-        if (criteria.studentId() != null) {
-            spec = spec.and(hasStudentId(criteria.studentId()));
-        }
 
         // include by status list (IN)
         if (criteria.hasStatus() != null && !criteria.hasStatus().isEmpty()) {
@@ -47,7 +42,7 @@ public final class SessionSpecification {
 
 
     private static Specification<Session> hasStudentId(UUID studentId) {
-        return (root, query, cb) -> cb.equal(root.get("student").get("id"), studentId);
+        return (root, query, cb) -> cb.equal(root.get("studentId"), studentId);
     }
 
     private static Specification<Session> hasAnyStatusIn(List<SessionEventType> statuses) {

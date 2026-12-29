@@ -34,9 +34,9 @@ public class QuizServiceImpl implements QuizService {
     private final QuizEventProducer quizEventProducer;
 
     @Override
-    public SubmitAnswerResponse submitAnswer(SubmitAnswerRequest request) {
+    public SubmitAnswerResponse submitAnswer(UUID studentId, SubmitAnswerRequest request) {
         // fetch session
-        Session session = sessionRepository.findById(request.sessionId())
+        Session session = sessionRepository.findByIdAndStudentId(request.sessionId(), studentId)
                 .orElseThrow(() -> new BadRequestException("No session matching id " + request.sessionId()));
 
         if (session.getCurrentQuestion() == null) {
