@@ -1,5 +1,8 @@
 package xyz.catuns.edupulse.quiz.service.impl;
 
+import xyz.catuns.edupulse.quiz.prep.PrepService;
+import xyz.catuns.edupulse.quiz.domain.entity.SessionMode;
+import org.springframework.security.oauth2.jwt.Jwt;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -16,6 +19,7 @@ import xyz.catuns.spring.base.exception.controller.NotFoundException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -28,15 +32,18 @@ public class QuestionServiceImpl implements QuestionService {
     private final StringRedisTemplate redis;
     private final QuestionPool pool;
     private final QuestionBank bank;
+    private final PrepService prep;
 
     @Override
-    public QuizQuestion getNextQuestion(UUID studentId, UUID sessionId, int adjustment) {
+    public Optional<QuizQuestion> getNextQuestion(UUID studentId, UUID sessionId, int adjustment, Jwt token) {
         Session session = sessionRepository.findByIdAndStudentId(sessionId, studentId)
                 .orElseThrow(() -> new NotFoundException("No session with id"));
         if (session.getStatus() == SessionEventType.COMPLETED) {
             throw new ConflictException("This session is completed. Start a new one.");
         }
-        return askNext(session, adjustment);
+        return session.getMode() == SessionMode.PREP
+                ? prep.askNext(session, token)
+                : Optional.of(askNext(session, adjustment));
     }
 
     @Override
@@ -64,11 +71,14 @@ public class QuestionServiceImpl implements QuestionService {
 
     @Override
     public QuizQuestion getCurrentQuestion(Session session) {
-        if (session.getCurrentOptionSet() == null) {
+        boolean open = session.getMode() == SessionMode.PREP;
+        if (!open && session.getCurrentOptionSet() == null) {
             return null;
         }
         return bank.version(session.getCurrentQuestionId(), session.getCurrentQuestionVersion())
-                .map(question -> QuizQuestion.of(question, session.getCurrentOptionSet(), session.getId()))
+                .map(question -> open
+                        ? QuizQuestion.open(question)
+                        : QuizQuestion.of(question, session.getCurrentOptionSet(), session.getId()))
                 .orElseThrow(() -> new NotFoundException("The question bank no longer has this question"));
     }
 }

@@ -1,5 +1,6 @@
 package xyz.catuns.edupulse.quiz.domain.entity;
 
+import xyz.catuns.edupulse.quiz.bank.BankQuestion;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -23,6 +24,11 @@ public class Session extends BaseEntity {
     @Column(name = "instructor_id")
     private UUID instructorId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "mode", nullable = false, updatable = false)
+    private SessionMode mode = SessionMode.MCQ;
+
+    /** Null in a prep session. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "topic_id")
     private Topic topic;
@@ -58,5 +64,13 @@ public class Session extends BaseEntity {
         this.currentQuestionVersion = choice.question().version();
         this.currentOptionSet = choice.optionSet();
         this.currentIntensity = choice.intensity();
+    }
+
+    /** Asks a question without options. */
+    public void askOpen(BankQuestion question) {
+        this.currentQuestionId = question.id();
+        this.currentQuestionVersion = question.version();
+        this.currentOptionSet = null;
+        this.currentIntensity = null;
     }
 }

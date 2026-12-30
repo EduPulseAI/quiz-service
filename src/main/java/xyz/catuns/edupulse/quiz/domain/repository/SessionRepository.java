@@ -1,5 +1,7 @@
 package xyz.catuns.edupulse.quiz.domain.repository;
 
+import xyz.catuns.edupulse.common.messaging.events.session.SessionEventType;
+import xyz.catuns.edupulse.quiz.domain.entity.SessionMode;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +16,10 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
 
     /** Empty for another student's session, so callers cannot tell it exists. */
     Optional<Session> findByIdAndStudentId(UUID id, UUID studentId);
+
+    /** The student's open session in a mode without topics. */
+    Optional<Session> findFirstByStudentIdAndModeAndStatusNotOrderByUpdatedAtDesc(
+            UUID studentId, SessionMode mode, SessionEventType status);
 
     @Query("SELECT s FROM Session s " +
             "WHERE s.studentId = :studentId " +

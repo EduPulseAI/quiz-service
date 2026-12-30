@@ -1,5 +1,8 @@
 package xyz.catuns.edupulse.quiz.service.impl;
 
+import xyz.catuns.edupulse.quiz.prep.PrepService;
+import xyz.catuns.edupulse.quiz.domain.entity.SessionMode;
+import org.springframework.security.oauth2.jwt.Jwt;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -8,7 +11,6 @@ import xyz.catuns.edupulse.common.messaging.events.session.SessionEventType;
 import xyz.catuns.edupulse.quiz.domain.dto.question.QuizQuestion;
 import xyz.catuns.edupulse.quiz.domain.dto.session.*;
 import xyz.catuns.edupulse.quiz.domain.entity.Session;
-import xyz.catuns.edupulse.quiz.domain.entity.Topic;
 import xyz.catuns.edupulse.quiz.domain.mapper.SessionMapper;
 import xyz.catuns.edupulse.quiz.domain.repository.SessionRepository;
 import xyz.catuns.edupulse.quiz.domain.repository.TopicRepository;
@@ -34,10 +36,15 @@ public class SessionServiceImpl implements SessionService {
     private final SessionRepository repository;
     private final TopicRepository topicRepository;
     private final QuestionService questions;
+    private final PrepService prep;
 
     @Override
-    public StartSessionResponse startSession(UUID studentId, StartSessionRequest request) {
-        List<Session> activeSessions = repository.findActiveByStudentIdAndTopicId(studentId, request.topicId());
+    public StartSessionResponse startSession(UUID studentId, StartSessionRequest request, Jwt token) {
+        boolean prepMode = request.mode() == SessionMode.PREP;
+        List<Session> activeSessions = prepMode
+                ? repository.findFirstByStudentIdAndModeAndStatusNotOrderByUpdatedAtDesc(
+                        studentId, SessionMode.PREP, SessionEventType.COMPLETED).stream().toList()
+                : repository.findActiveByStudentIdAndTopicId(studentId, request.topicId());
         Session session;
         QuizQuestion question;
         if (!activeSessions.isEmpty()) {
@@ -47,15 +54,20 @@ public class SessionServiceImpl implements SessionService {
             session.setStatus(SessionEventType.RESUMED);
             session = repository.save(session);
         } else {
-            Topic topic = topicRepository.findById(request.topicId())
-                    .orElseThrow(() -> new NotFoundException("No skill tag with id %s"
-                            .formatted(request.topicId())));
             session = new Session();
             session.setStudentId(studentId);
-            session.setTopic(topic);
+            session.setMode(request.mode());
+            if (!prepMode) {
+                session.setTopic(topicRepository.findById(request.topicId())
+                        .orElseThrow(() -> new NotFoundException("No skill tag with id %s"
+                                .formatted(request.topicId()))));
+            }
             session.setStartedAt(Instant.now());
             session.setStatus(SessionEventType.STARTED);
-            question = questions.askNext(session, 0);
+            question = prepMode
+                    ? prep.askNext(session, token)
+                            .orElseThrow(() -> new NotFoundException("There is nothing on your prep list right now"))
+                    : questions.askNext(session, 0);
         }
 
         producer.publishSessionEvent(mapper.toSessionEvent(session));

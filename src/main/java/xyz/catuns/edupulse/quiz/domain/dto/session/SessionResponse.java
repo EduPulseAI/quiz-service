@@ -1,5 +1,6 @@
 package xyz.catuns.edupulse.quiz.domain.dto.session;
 
+import xyz.catuns.edupulse.quiz.domain.entity.SessionMode;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import xyz.catuns.edupulse.common.messaging.events.session.SessionEventType;
 import xyz.catuns.edupulse.quiz.domain.dto.question.QuizQuestion;
@@ -10,6 +11,7 @@ import java.util.UUID;
 public record SessionResponse(
         UUID id,
         UUID studentId,
+        SessionMode mode,
         UUID topicId,
         UUID currentQuestionId,
         Integer currentQuestionVersion,

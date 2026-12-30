@@ -53,7 +53,7 @@ public class QuestionController {
     @GetMapping(value = "/next")
     @Operation(
             summary = "Get Next Question",
-            description = "REST API Get NextQuestion")
+            description = "In a prep session, 204 when every question on the list has been rated")
     @ApiResponse(
             responseCode = "200",
             description = "HTTP Status OK")
@@ -63,8 +63,9 @@ public class QuestionController {
             @Parameter(description = "How much harder (up to 2) or easier (down to -2) than the current question")
             @RequestParam(name = "adjustment", defaultValue = "0") @Min(-2) @Max(2) int adjustment
     ) {
-        QuizQuestion response = questionService.getNextQuestion(studentService.currentStudentId(token), sessionId, adjustment);
-        return ResponseEntity.status(HttpStatus.OK).body(response);
+        return questionService.getNextQuestion(studentService.currentStudentId(token), sessionId, adjustment, token)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
 }

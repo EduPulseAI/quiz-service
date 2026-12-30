@@ -1,5 +1,7 @@
 package xyz.catuns.edupulse.quiz.service.impl;
 
+import xyz.catuns.edupulse.quiz.domain.repository.QuestionResponseRepository;
+import xyz.catuns.edupulse.quiz.domain.entity.QuestionResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -19,7 +21,6 @@ import xyz.catuns.edupulse.quiz.service.QuizService;
 import xyz.catuns.spring.base.exception.controller.BadRequestException;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.UUID;
 
 @Slf4j
@@ -30,6 +31,7 @@ public class QuizServiceImpl implements QuizService {
     private final RedisTemplate<String, Long> redisTemplate;
     private final SessionRepository sessionRepository;
     private final StudentProgressRepository studentProgressRepository;
+    private final QuestionResponseRepository responses;
     private final QuizMapper quizMapper;
     private final QuizEventProducer quizEventProducer;
 
@@ -49,7 +51,7 @@ public class QuizServiceImpl implements QuizService {
         boolean correct = optionSet.getCorrectOptionId().equals(answer.id());
 
         int attempts = incrementAttempt(session.getStudentId(), session.getCurrentQuestionId()).intValue();
-        long timeSpentMs = Math.max(0, Duration.between(session.getUpdatedAt(), Instant.now()).toMillis());
+        QuestionResponse response = responses.save(QuestionResponse.answer(session, answer.id(), correct));
 
         // publish event
         QuizAnswer quizAnswer = quizMapper.buildQuizAnswerEvent(
@@ -57,7 +59,7 @@ public class QuizServiceImpl implements QuizService {
                 answer,
                 correct,
                 attempts,
-                timeSpentMs
+                response.getTimeSpentMs()
         );
         quizEventProducer.publishQuizAnswerEvent(quizAnswer);
 
