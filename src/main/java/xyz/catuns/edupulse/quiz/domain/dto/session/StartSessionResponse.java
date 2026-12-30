@@ -1,14 +1,13 @@
 package xyz.catuns.edupulse.quiz.domain.dto.session;
 
-import xyz.catuns.edupulse.quiz.domain.dto.question.QuestionResponse;
-import xyz.catuns.edupulse.quiz.domain.entity.DifficultyLevel;
+import xyz.catuns.edupulse.quiz.domain.dto.question.QuizQuestion;
 
 import java.util.UUID;
 
+/** @param question the first question, or the open one when the session is resumed */
 public record StartSessionResponse(
         UUID sessionId,
-        Long startedAt,
-        DifficultyLevel initialDifficulty,
-        QuestionResponse firstQuestion
+        long startedAt,
+        QuizQuestion question
 ) {
 }

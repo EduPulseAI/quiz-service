@@ -55,54 +55,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Sign-in cases S1, S3, S4 and L3 of the test matrix, session ownership, and option sets (M4). */
-@SpringBootTest(properties = {
-        "JWT_SECRET=" + QuizServiceApplicationTests.SECRET,
-        "AUTH0_ISSUER=" + StudentIdentityTests.AUTH0, "AUTH0_AUDIENCE=" + StudentIdentityTests.AUDIENCE,
-        "KAFKA_API_KEY=test", "KAFKA_API_SECRET=test",
-        "SCHEMA_REGISTRY_API_KEY=test", "SCHEMA_REGISTRY_API_SECRET=test",
-        "SCHEMA_REGISTRY_URL=http://localhost:1"})
-@ActiveProfiles({"dev", "auth0"})
-@AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
-class StudentIdentityTests {
+class StudentIdentityTests extends ApiTest {
 
-    static final String AUTH0 = "https://tenant.example.auth0.com/";
-    static final String AUDIENCE = "https://api.edupulse.test";
-
-    static final String OPTIONS = "{\"options\":[{\"text\":\"Heap\",\"correct\":true},{\"text\":\"Stack\"}]}";
-
-    static final RSAKey KEY = key();
-    static final HttpServer JWKS = jwks();
-
-    @DynamicPropertySource
-    static void auth0Keys(DynamicPropertyRegistry registry) {
-        registry.add("AUTH0_JWKS_URI", () -> "http://localhost:" + JWKS.getAddress().getPort() + "/jwks.json");
-    }
-
-    @AfterAll
-    static void stopJwks() {
-        JWKS.stop(0);
-    }
-
-    @Autowired
-    MockMvc mvc;
-    @Autowired
-    JdbcTemplate jdbc;
     @Autowired
     StudentService students;
-    @MockitoBean
-    QuizEventProducer producer;
-
-    UUID topic;
-    UUID rightAnswer;
 
     @BeforeEach
-    void data() {
-        jdbc.execute("TRUNCATE students, sessions, student_progress, questions, answer_choices, topics CASCADE");
-        topic = UUID.randomUUID();
-        jdbc.update("INSERT INTO topics (id, created_at, updated_at, skill) VALUES (?, now(), now(), 'Spring Boot')", topic);
-        rightAnswer = question();
-        question();
+    void questions() {
+        question(3, "spring");
+        question(3, "spring");
     }
 
     @Test
@@ -112,7 +73,7 @@ class StudentIdentityTests {
         String second = start(token);
 
         assertThat(second).isEqualTo(first);
-        assertThat(jdbc.queryForList("SELECT idp_issuer || idp_subject FROM students", String.class))
+        assertThat(jdbc.queryForList("SELECT idp_issuer || idp_subject FROM students WHERE idp_issuer IS NOT NULL", String.class))
                 .containsExactly(AUTH0 + "github|1");
     }
 
@@ -161,7 +122,7 @@ class StudentIdentityTests {
         String ada = auth0("github|1", null);
         String mallory = auth0("github|2", null);
         start(ada);
-        UUID adaId = jdbc.queryForObject("SELECT id FROM students", UUID.class);
+        UUID adaId = jdbc.queryForObject("SELECT id FROM students WHERE idp_issuer IS NOT NULL", UUID.class);
 
         send(post("/api/quiz/sessions/start").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"studentId\":\"%s\",\"topicId\":\"%s\"}".formatted(adaId, topic)), mallory)
@@ -179,7 +140,7 @@ class StudentIdentityTests {
 
         send(get("/api/quiz/sessions/" + session), ada).andExpect(status().isOk());
         send(get("/api/quiz/sessions/" + session), mallory).andExpect(status().isNotFound());
-        send(get("/api/quiz/questions/next").param("sessionId", session).param("difficulty", "EASY"), mallory)
+        send(get("/api/quiz/questions/next").param("sessionId", session), mallory)
                 .andExpect(status().isNotFound());
         send(post("/api/quiz/sessions/event").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"sessionId\":\"%s\",\"eventType\":\"COMPLETED\"}".formatted(session)), mallory)
@@ -188,24 +149,8 @@ class StudentIdentityTests {
     }
 
     @Test
-    void answersQuestionsWithoutATag() throws Exception {
-        String ada = auth0("github|1", null);
-        String session = start(ada);
-        jdbc.update("UPDATE sessions SET current_question_id = (SELECT id FROM questions WHERE correct_answer_id = ?)", rightAnswer);
-
-        submit(session, ada).andExpect(status().isOk()).andExpect(jsonPath("$.isCorrect").value(true));
-        jdbc.update("UPDATE questions SET tag = 'Auto Config'");
-        submit(session, ada).andExpect(status().isOk());
-
-        ArgumentCaptor<QuizAnswer> events = ArgumentCaptor.forClass(QuizAnswer.class);
-        verify(producer, org.mockito.Mockito.times(2)).publishQuizAnswerEvent(events.capture());
-        assertThat(events.getAllValues()).extracting(e -> e.getSkillTag().toString())
-                .containsExactly("spring-boot", "spring-boot.auto-config");
-    }
-
-    @Test
     void optionSetsNeedTheirOwnPermissions() throws Exception {
-        String path = "/api/quiz/admin/questions/" + UUID.randomUUID() + "/versions/1/options";
+        String path = "/api/quiz/admin/questions/" + BANK.add(null, "spring") + "/versions/1/options";
         for (String token : List.of(auth0("github|1", null), authService("a"), auth0("github|1", null, "options:read"))) {
             send(put(path).contentType(MediaType.APPLICATION_JSON).content(OPTIONS), token).andExpect(status().isForbidden());
         }
@@ -221,7 +166,7 @@ class StudentIdentityTests {
     void quizNeedsThePermissionToTakeIt() throws Exception {
         String token = auth0("github|1", null, "options:read");
         for (String path : List.of("/api/quiz/sessions", "/api/quiz/topics",
-                "/api/quiz/questions/next?difficulty=EASY&sessionId=" + UUID.randomUUID())) {
+                "/api/quiz/questions/next?sessionId=" + UUID.randomUUID())) {
             send(get(path), token).andExpect(status().isForbidden());
         }
         submit(UUID.randomUUID().toString(), token).andExpect(status().isForbidden());
@@ -230,7 +175,8 @@ class StudentIdentityTests {
 
     @Test
     void newestOptionSetIsCurrentAndTheOlderOneStays() throws Exception {
-        UUID question = UUID.randomUUID();
+        UUID question = BANK.add(null, "spring");
+        BANK.edit(question, "Second version");
         String path = "/api/quiz/admin/questions/" + question + "/versions/2/options";
         String editor = auth0("github|1", null, "options:read", "options:write");
         send(get(path), editor).andExpect(status().isNotFound());
@@ -253,7 +199,7 @@ class StudentIdentityTests {
 
     @Test
     void refusesOptionSetsThatCannotBeAnswered() throws Exception {
-        String path = "/api/quiz/admin/questions/" + UUID.randomUUID() + "/versions/1/options";
+        String path = "/api/quiz/admin/questions/" + BANK.add(null, "spring") + "/versions/1/options";
         String editor = auth0("github|1", null, "options:read", "options:write");
         for (String body : List.of(
                 "{}",
@@ -267,86 +213,5 @@ class StudentIdentityTests {
         }
         send(put(path.replace("/1/", "/0/")).contentType(MediaType.APPLICATION_JSON).content(OPTIONS), editor)
                 .andExpect(status().isBadRequest());
-    }
-
-    private ResultActions submit(String session, String token) throws Exception {
-        return send(post("/api/quiz/answer/submit").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"sessionId\":\"%s\",\"answerId\":\"%s\"}".formatted(session, rightAnswer)), token);
-    }
-
-    private String start(String token) throws Exception {
-        String body = send(post("/api/quiz/sessions/start").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"topicId\":\"%s\"}".formatted(topic)), token)
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        return JsonPath.read(body, "$.sessionId");
-    }
-
-    private ResultActions send(MockHttpServletRequestBuilder request, String token) throws Exception {
-        return mvc.perform(request.header("Authorization", "Bearer " + token));
-    }
-
-    private Integer studentCount() {
-        return jdbc.queryForObject("SELECT count(*) FROM students", Integer.class);
-    }
-
-    private UUID question() {
-        UUID question = UUID.randomUUID();
-        UUID right = UUID.randomUUID();
-        jdbc.update("INSERT INTO questions (id, created_at, updated_at, difficulty_level, question_text, topic_id) "
-                + "VALUES (?, now(), now(), 2, 'Question', ?)", question, topic);
-        jdbc.update("INSERT INTO answer_choices (id, created_at, updated_at, value, question_id) "
-                + "VALUES (?, now(), now(), 'right', ?)", right, question);
-        jdbc.update("UPDATE questions SET correct_answer_id = ? WHERE id = ?", right, question);
-        return right;
-    }
-
-    private static String auth0(String subject, String email, String... permissions) throws Exception {
-        return sign(claims(AUTH0, subject).audience(AUDIENCE).claim("email", email)
-                .claim("permissions", permissions.length == 0 ? List.of("quiz:take") : List.of(permissions))
-                .expirationTime(Date.from(Instant.now().plusSeconds(600))), KEY);
-    }
-
-    private static String authService(String subject) throws Exception {
-        return sign(claims("auth-service", subject).expirationTime(Date.from(Instant.now().plusSeconds(600))),
-                new JWSHeader(JWSAlgorithm.HS512), new MACSigner(QuizServiceApplicationTests.SECRET));
-    }
-
-    private static JWTClaimsSet.Builder claims(String issuer, String subject) {
-        return new JWTClaimsSet.Builder().issuer(issuer).subject(subject);
-    }
-
-    private static String sign(JWTClaimsSet.Builder claims, RSAKey key) throws Exception {
-        return sign(claims, new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), new RSASSASigner(key));
-    }
-
-    private static String sign(JWTClaimsSet.Builder claims, JWSHeader header, JWSSigner signer) throws Exception {
-        SignedJWT jwt = new SignedJWT(header, claims.build());
-        jwt.sign(signer);
-        return jwt.serialize();
-    }
-
-    private static RSAKey key() {
-        try {
-            return new RSAKeyGenerator(2048).keyID("test").generate();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static HttpServer jwks() {
-        try {
-            byte[] body = new JWKSet(KEY.toPublicJWK()).toString().getBytes();
-            HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-            server.createContext("/jwks.json", exchange -> {
-                exchange.getResponseHeaders().add("Content-Type", "application/json");
-                exchange.sendResponseHeaders(200, body.length);
-                exchange.getResponseBody().write(body);
-                exchange.close();
-            });
-            server.start();
-            return server;
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

@@ -4,6 +4,7 @@ import java.util.UUID;
 
 public record SubmitAnswerResponse(
         boolean isCorrect,
+        UUID correctAnswerId,
         String correctAnswer,
         String explanation,
         long attemptNumber,

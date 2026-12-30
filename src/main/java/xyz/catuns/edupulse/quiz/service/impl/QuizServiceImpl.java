@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 import xyz.catuns.edupulse.common.messaging.events.quiz.QuizAnswer;
 import xyz.catuns.edupulse.quiz.domain.dto.quiz.SubmitAnswerRequest;
 import xyz.catuns.edupulse.quiz.domain.dto.quiz.SubmitAnswerResponse;
-import xyz.catuns.edupulse.quiz.domain.entity.AnswerChoice;
+import xyz.catuns.edupulse.quiz.domain.entity.McqOptionSet;
 import xyz.catuns.edupulse.quiz.domain.entity.Session;
 import xyz.catuns.edupulse.quiz.domain.entity.StudentProgress;
 import xyz.catuns.edupulse.quiz.domain.entity.StudentProgressId;
@@ -39,22 +39,23 @@ public class QuizServiceImpl implements QuizService {
         Session session = sessionRepository.findByIdAndStudentId(request.sessionId(), studentId)
                 .orElseThrow(() -> new BadRequestException("No session matching id " + request.sessionId()));
 
-        if (session.getCurrentQuestion() == null) {
+        McqOptionSet optionSet = session.getCurrentOptionSet();
+        if (optionSet == null) {
             throw new BadRequestException("No current question found");
         }
 
-        AnswerChoice answerChoice = session.getCurrentQuestion().getAnswerChoices().stream()
-                .filter(a -> a.getId().equals(request.answerId()))
-                .findFirst()
+        McqOptionSet.Option answer = optionSet.option(request.answerId())
                 .orElseThrow(() -> new BadRequestException("Invalid answer choice for question"));
+        boolean correct = optionSet.getCorrectOptionId().equals(answer.id());
 
-        int attempts = incrementAttempt(session.getStudentId(), session.getCurrentQuestion().getId()).intValue();
-        long timeSpentMs = Duration.between(Instant.now(), session.getUpdatedAt()).toMillis();
+        int attempts = incrementAttempt(session.getStudentId(), session.getCurrentQuestionId()).intValue();
+        long timeSpentMs = Math.max(0, Duration.between(session.getUpdatedAt(), Instant.now()).toMillis());
 
         // publish event
         QuizAnswer quizAnswer = quizMapper.buildQuizAnswerEvent(
                 session,
-                answerChoice,
+                answer,
+                correct,
                 attempts,
                 timeSpentMs
         );
@@ -64,13 +65,9 @@ public class QuizServiceImpl implements QuizService {
                 quizAnswer.getAttemptNumber(),
                 quizAnswer.getEnvelope().getSessionId());
 
-        updateStudentProgress(
-                session.getStudentId(),
-                session.getCurrentQuestion().getTopic().getId(),
-                session.getCurrentQuestion().isCorrect(request.answerId())
-        );
+        updateStudentProgress(session.getStudentId(), session.getTopic().getId(), correct);
 
-        return quizMapper.toResponse(quizAnswer, session.getCurrentQuestion());
+        return quizMapper.toResponse(quizAnswer, optionSet);
     }
 
     private void updateStudentProgress(UUID studentId, UUID topicId, boolean isCorrect) {

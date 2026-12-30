@@ -1,4 +1,7 @@
 app:
+  # Signs this service's tokens for the question bank (SigningKeyConfig)
+  signing-key:
+    private-key: ${JWT_PRIVATE_KEY:}
   async:
     core-pool-size: 8
     max-pool-size: 16
@@ -19,6 +22,12 @@ base:
     title: '@project.name@'
     version: '@project.version@'
 spring:
+  http:
+    serviceclient:
+      question-bank:
+        base-url: ${QUESTION_BANK_URL:http://localhost:8080}
+        connect-timeout: 2s
+        read-timeout: 5s
   cache:
     type: redis
     redis:
@@ -86,7 +95,17 @@ spring:
         response-mime-type: application/json
 jwt:
   issuer: ${spring.application.name}
+  login:
+    # Having a signing key would otherwise switch on the starter's own login endpoint
+    enabled: false
+  client:
+    registrations:
+      # A five-minute token about this service. The bank trusts it for reading.
+      question-bank:
+        audience: question-bank
   trust:
+    # Its own tokens are only for the bank
+    self: false
     issuers:
       # auth-service (jwt starter 1.x) signs with the shared secret and sets no audience.
       # Removed in phase 4. The auth0 profile below adds Auth0; its list replaces this one.

@@ -109,6 +109,7 @@ public class QuestionGenerationServiceImpl implements QuestionGenerationService 
                 .orElseGet(() -> {
                     Topic topic = new Topic();
                     topic.setSkill(skill);
+                    topic.setTagLabels(List.of(skill));
                     return topicRepository.save(topic);
                 });
     }

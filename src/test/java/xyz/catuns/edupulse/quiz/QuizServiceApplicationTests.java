@@ -51,6 +51,12 @@ class QuizServiceApplicationTests {
         jdbc.execute("DROP TABLE old.flyway_schema_history");
         jdbc.execute("INSERT INTO old.students (id, created_at, updated_at, email, pwd_hash) "
                 + "VALUES (gen_random_uuid(), now(), now(), 'old@example.com', 'x')");
+        jdbc.execute("""
+                INSERT INTO old.topics (id, created_at, updated_at, skill) VALUES (gen_random_uuid(), now(), now(), 'Java');
+                INSERT INTO old.questions (id, created_at, updated_at, difficulty_level, question_text, topic_id)
+                    SELECT gen_random_uuid(), now(), now(), 3, 'Old', id FROM old.topics;
+                INSERT INTO old.sessions (id, created_at, updated_at, started_at, status, current_difficulty, student_id, current_question_id)
+                    SELECT gen_random_uuid(), now(), now(), now(), 'STARTED', 'HARD', gen_random_uuid(), id FROM old.questions""");
 
         old.target("latest").load().migrate();
 
@@ -58,6 +64,9 @@ class QuizServiceApplicationTests {
                 .startsWith("BASELINE", "SQL").doesNotContain("SCHEMA");
         assertThat(jdbc.queryForObject("SELECT email FROM old.students WHERE idp_subject IS NULL", String.class))
                 .isEqualTo("old@example.com");
+        assertThat(jdbc.queryForObject("SELECT tag_mode || (tag_labels ->> 0) FROM old.topics", String.class)).isEqualTo("ANYJava");
+        assertThat(jdbc.queryForObject("SELECT s.status || s.current_intensity FROM old.sessions s "
+                + "JOIN old.topics t ON t.id = s.topic_id WHERE s.ended_at IS NOT NULL", String.class)).isEqualTo("COMPLETED4");
     }
 
     @ParameterizedTest
