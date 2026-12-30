@@ -28,6 +28,11 @@ spring:
         base-url: ${QUESTION_BANK_URL:http://localhost:8080}
         connect-timeout: 2s
         read-timeout: 5s
+      # Prep lists. Prep mode answers 503 while this is empty.
+      ims:
+        base-url: ${IMS_URL:}
+        connect-timeout: 2s
+        read-timeout: 5s
   cache:
     type: redis
     redis:

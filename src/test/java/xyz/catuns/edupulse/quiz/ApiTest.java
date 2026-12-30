@@ -76,11 +76,13 @@ abstract class ApiTest {
     /* both live as long as the application context, which the test classes share */
     static final HttpServer JWKS = jwks();
     static final FakeBank BANK = new FakeBank();
+    static final FakeIms IMS = new FakeIms();
 
     @DynamicPropertySource
     static void servers(DynamicPropertyRegistry registry) {
         registry.add("AUTH0_JWKS_URI", () -> "http://localhost:" + JWKS.getAddress().getPort() + "/jwks.json");
         registry.add("QUESTION_BANK_URL", BANK::url);
+        registry.add("IMS_URL", IMS::url);
     }
 
     @Autowired
@@ -101,6 +103,7 @@ abstract class ApiTest {
         jdbc.execute("TRUNCATE students, sessions, student_progress, mcq_option_set, topics CASCADE");
         redis.execute((org.springframework.data.redis.core.RedisCallback<Void>) c -> { c.serverCommands().flushAll(); return null; });
         BANK.reset();
+        IMS.reset();
         author = UUID.randomUUID();
         jdbc.update("INSERT INTO students (id, created_at, updated_at) VALUES (?, now(), now())", author);
         topic = topic("Spring Boot", "ANY", "spring");

@@ -39,7 +39,7 @@ public class SessionController {
             @AuthenticationPrincipal Jwt token,
             @Valid @RequestBody StartSessionRequest request
     ){
-        StartSessionResponse response = sessionService.startSession(studentService.currentStudentId(token), request);
+        StartSessionResponse response = sessionService.startSession(studentService.currentStudentId(token), request, token);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
