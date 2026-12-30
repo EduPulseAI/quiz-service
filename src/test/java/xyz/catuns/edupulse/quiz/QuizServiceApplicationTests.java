@@ -31,8 +31,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "JWT_SECRET=" + QuizServiceApplicationTests.SECRET,
-        "KAFKA_API_KEY=test", "KAFKA_API_SECRET=test",
-        "SCHEMA_REGISTRY_API_KEY=test", "SCHEMA_REGISTRY_API_SECRET=test",
         "SCHEMA_REGISTRY_URL=http://localhost:1"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
