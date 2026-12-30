@@ -1,0 +1,36 @@
+# The Aiven Kafka that EduPulse shares with the question bank and IMS: TLS with the client certificate of
+# EduPulse's own Aiven user, and Aiven's Schema Registry (Karapace) with basic auth.
+#   SPRING_PROFILES_ACTIVE=prod,aiven
+# The user needs admin on quiz.answers and session.events, to create them, and read on edu.question.*.
+app:
+  bank-events:
+    enabled: true
+base:
+  kafka:
+    defaults:
+      # Creates the missing topics at startup, and leaves existing ones. The tier allows one replica only.
+      create: true
+      partitions: 3
+      replicas: 1
+spring:
+  kafka:
+    bootstrap-servers: ${BOOTSTRAP_SERVERS}
+    security:
+      protocol: SSL
+    ssl:
+      bundle: aiven-kafka
+    properties:
+      "[schema.registry.url]": ${SCHEMA_REGISTRY_URL}
+      "[basic.auth.credentials.source]": USER_INFO
+      "[basic.auth.user.info]": ${SCHEMA_REGISTRY_USER}:${SCHEMA_REGISTRY_PASSWORD}
+      # No schema.registry.ssl.* settings: a public CA issues the registry's certificate, ca.pem only the brokers'
+  ssl:
+    bundle:
+      pem:
+        # Each is a file: location, or the PEM text itself, which suits Secret Manager
+        aiven-kafka:
+          keystore:
+            certificate: ${KAFKA_SSL_CERT:file:${KAFKA_SSL_DIR:/etc/kafka-ssl}/service.cert}
+            private-key: ${KAFKA_SSL_KEY:file:${KAFKA_SSL_DIR:/etc/kafka-ssl}/service.key}
+          truststore:
+            certificate: ${KAFKA_SSL_CA:file:${KAFKA_SSL_DIR:/etc/kafka-ssl}/ca.pem}

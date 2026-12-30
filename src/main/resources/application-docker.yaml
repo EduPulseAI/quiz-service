@@ -1,4 +1,6 @@
 app:
+  bank-events:
+    enabled: true
   signing-key:
     ephemeral: true
 spring:

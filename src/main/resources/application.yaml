@@ -2,6 +2,11 @@ app:
   # Signs this service's tokens for the question bank (SigningKeyConfig)
   signing-key:
     private-key: ${JWT_PRIVATE_KEY:}
+  # The question bank's events clear the cached question pools (messaging/consumer/BankEventListener). Off where the
+  # broker does not carry them; the pools then expire within the hour.
+  bank-events:
+    enabled: false
+    group-id: quiz-question-pools
   async:
     core-pool-size: 8
     max-pool-size: 16
@@ -15,7 +20,7 @@ base:
       session:
         name: session.events
     defaults:
-      # Topics are created outside the service, as before
+      # On in the aiven profile. Locally docker-compose creates them; in Confluent they exist.
       create: false
   openapi:
     description: '@project.description@'
@@ -51,27 +56,23 @@ spring:
     password: ${DATABASE_PASSWORD:password}
     url: jdbc:postgresql://${DATABASE_HOST:localhost}:${DATABASE_PORT:5432}/${DATABASE_NAME:quiz_service}
     username: ${DATABASE_USER:default}
+  # A plain local broker. The hosted ones are the aiven and confluent profiles.
   kafka:
+    bootstrap-servers: ${BOOTSTRAP_SERVERS:localhost:9092}
     properties:
-      # Confluent Security
-      security.protocol: SASL_SSL
-      sasl.mechanism: PLAIN
-      sasl.jaas.config: org.apache.kafka.common.security.plain.PlainLoginModule required username='${KAFKA_API_KEY}' password='${KAFKA_API_SECRET}';
-
-      #Schema Registry
-      basic.auth.credentials.source: USER_INFO
-      schema.registry.basic.auth.user.info: ${SCHEMA_REGISTRY_API_KEY}:${SCHEMA_REGISTRY_API_SECRET}
-      schema.registry.url: ${SCHEMA_REGISTRY_URL}
+      # Quoted, because these are exact Kafka keys
+      "[schema.registry.url]": ${SCHEMA_REGISTRY_URL:http://localhost:8090}
     producer:
+      key-serializer: io.confluent.kafka.serializers.KafkaAvroSerializer
+      value-serializer: io.confluent.kafka.serializers.KafkaAvroSerializer
       retries: 10
       acks: all
       properties:
-        delivery.timeout: 60000
-        request.timeout.ms: 30000
-        linger.ms: 0
-        max.inflight.requests.per.connection: 5
-        enable.idempotence: true
-    bootstrap-servers: ${BOOTSTRAP_SERVERS:localhost:9092}
+        "[delivery.timeout.ms]": 60000
+        "[request.timeout.ms]": 30000
+        "[linger.ms]": 0
+        "[max.in.flight.requests.per.connection]": 5
+        "[enable.idempotence]": true
   profiles:
     active: dev
   flyway:

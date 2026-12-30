@@ -1,0 +1,13 @@
+# Confluent Cloud with API keys, as before the move to Aiven. It does not carry the question bank's events.
+#   SPRING_PROFILES_ACTIVE=prod,confluent
+spring:
+  kafka:
+    bootstrap-servers: ${BOOTSTRAP_SERVERS}
+    security:
+      protocol: SASL_SSL
+    properties:
+      "[sasl.mechanism]": PLAIN
+      "[sasl.jaas.config]": org.apache.kafka.common.security.plain.PlainLoginModule required username='${KAFKA_API_KEY}' password='${KAFKA_API_SECRET}';
+      "[schema.registry.url]": ${SCHEMA_REGISTRY_URL}
+      "[basic.auth.credentials.source]": USER_INFO
+      "[basic.auth.user.info]": ${SCHEMA_REGISTRY_API_KEY}:${SCHEMA_REGISTRY_API_SECRET}
