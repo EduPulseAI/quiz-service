@@ -7,8 +7,7 @@ import xyz.catuns.edupulse.common.messaging.events.EventEnvelope;
 import xyz.catuns.edupulse.common.messaging.events.quiz.QuizAnswer;
 import xyz.catuns.edupulse.common.messaging.events.quiz.QuizContext;
 import xyz.catuns.edupulse.quiz.domain.dto.quiz.SubmitAnswerResponse;
-import xyz.catuns.edupulse.quiz.domain.entity.AnswerChoice;
-import xyz.catuns.edupulse.quiz.domain.entity.Question;
+import xyz.catuns.edupulse.quiz.domain.entity.McqOptionSet;
 import xyz.catuns.edupulse.quiz.domain.entity.Session;
 
 import java.time.Instant;
@@ -39,13 +38,13 @@ public abstract class QuizMapper {
                 .setStudentId(session.getStudentId().toString());
     }
 
-    public QuizAnswer buildQuizAnswerEvent(Session session, AnswerChoice answerChoice, int attempts, long timeSpent) {
+    public QuizAnswer buildQuizAnswerEvent(Session session, McqOptionSet.Option answer, boolean correct, int attempts, long timeSpent) {
         return QuizAnswer.newBuilder()
-                .setQuestionId(session.getCurrentQuestion().getId().toString())
-                .setSkillTag(buildSkillTag(session.getCurrentQuestion()))
-                .setDifficultyLevel(session.getCurrentQuestion().getDifficultyLevel().getLevelValue())
-                .setIsCorrect(answerChoice.isCorrect())
-                .setAnswer(answerChoice.getValue())
+                .setQuestionId(session.getCurrentQuestionId().toString())
+                .setSkillTag(toKebabCase(session.getTopic().getSkill()))
+                .setDifficultyLevel(session.getCurrentIntensity())
+                .setIsCorrect(correct)
+                .setAnswer(answer.text())
                 .setAttemptNumber(attempts)
                 .setTimeSpentMs(timeSpent)
                 .setContextualData(QuizContext.newBuilder()
@@ -58,16 +57,11 @@ public abstract class QuizMapper {
                 .build();
     }
 
-    private String buildSkillTag(Question question) {
-        String skill = toKebabCase(question.getTopic().getSkill());
-        String tag = question.getTag();
-        return tag == null || tag.isBlank() ? skill : skill + "." + toKebabCase(tag);
-    }
-
     @Mapping(target = "isCorrect", source = "quizAnswer.isCorrect")
     @Mapping(target = "attemptNumber", source = "quizAnswer.attemptNumber")
     @Mapping(target = "eventId", source = "quizAnswer.envelope.id")
-    @Mapping(target = "correctAnswer", source = "question.correctAnswer.value")
-    @Mapping(target = "explanation", source = "question.explanation")
-    public abstract SubmitAnswerResponse toResponse(QuizAnswer quizAnswer, Question question);
+    @Mapping(target = "correctAnswerId", source = "optionSet.correctOptionId")
+    @Mapping(target = "correctAnswer", expression = "java(optionSet.option(optionSet.getCorrectOptionId()).orElseThrow().text())")
+    @Mapping(target = "explanation", source = "optionSet.explanation")
+    public abstract SubmitAnswerResponse toResponse(QuizAnswer quizAnswer, McqOptionSet optionSet);
 }

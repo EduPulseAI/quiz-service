@@ -2,6 +2,7 @@ package xyz.catuns.edupulse.quiz.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import xyz.catuns.edupulse.quiz.bank.QuestionBank;
 import xyz.catuns.edupulse.quiz.domain.dto.option.WriteOptionSetRequest;
 import xyz.catuns.edupulse.quiz.domain.entity.McqOptionSet;
 import xyz.catuns.edupulse.quiz.domain.repository.McqOptionSetRepository;
@@ -16,8 +17,13 @@ import java.util.UUID;
 public class OptionSetService {
 
     private final McqOptionSetRepository repository;
+    private final QuestionBank bank;
+    private final QuestionPool pool;
 
     public McqOptionSet write(UUID questionId, int version, WriteOptionSetRequest request, UUID author) {
+        if (bank.version(questionId, version).isEmpty()) {
+            throw new NotFoundException("The question bank has no such question version");
+        }
         List<McqOptionSet.Option> options = new ArrayList<>();
         UUID correct = null;
         for (WriteOptionSetRequest.Option option : request.options()) {
@@ -27,7 +33,7 @@ public class OptionSetService {
                 correct = id;
             }
         }
-        return repository.save(McqOptionSet.builder()
+        McqOptionSet saved = repository.save(McqOptionSet.builder()
                 .questionId(questionId)
                 .questionVersion(version)
                 .options(options)
@@ -36,6 +42,8 @@ public class OptionSetService {
                 .source(request.source())
                 .createdBy(author)
                 .build());
+        pool.clear();
+        return saved;
     }
 
     public McqOptionSet current(UUID questionId, int version) {

@@ -2,23 +2,23 @@ package xyz.catuns.edupulse.quiz.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import xyz.catuns.edupulse.common.messaging.events.session.SessionEvent;
 import xyz.catuns.edupulse.common.messaging.events.session.SessionEventType;
+import xyz.catuns.edupulse.quiz.domain.dto.question.QuizQuestion;
 import xyz.catuns.edupulse.quiz.domain.dto.session.*;
-import xyz.catuns.edupulse.quiz.domain.entity.Question;
 import xyz.catuns.edupulse.quiz.domain.entity.Session;
 import xyz.catuns.edupulse.quiz.domain.entity.Topic;
 import xyz.catuns.edupulse.quiz.domain.mapper.SessionMapper;
-import xyz.catuns.edupulse.quiz.domain.repository.QuestionRepository;
 import xyz.catuns.edupulse.quiz.domain.repository.SessionRepository;
 import xyz.catuns.edupulse.quiz.domain.repository.TopicRepository;
 import xyz.catuns.edupulse.quiz.domain.specification.SessionSpecification;
 import xyz.catuns.edupulse.quiz.messaging.producer.QuizEventProducer;
+import xyz.catuns.edupulse.quiz.service.QuestionService;
 import xyz.catuns.edupulse.quiz.service.SessionService;
 import xyz.catuns.spring.base.exception.controller.NotFoundException;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,45 +33,41 @@ public class SessionServiceImpl implements SessionService {
 
     private final SessionRepository repository;
     private final TopicRepository topicRepository;
-    private final QuestionRepository questionRepository;
+    private final QuestionService questions;
 
     @Override
     public StartSessionResponse startSession(UUID studentId, StartSessionRequest request) {
-        Session session;
         List<Session> activeSessions = repository.findActiveByStudentIdAndTopicId(studentId, request.topicId());
+        Session session;
+        QuizQuestion question;
         if (!activeSessions.isEmpty()) {
             log.debug("Found existing sessions");
             session = activeSessions.getFirst();
+            question = questions.getCurrentQuestion(session);
             session.setStatus(SessionEventType.RESUMED);
+            session = repository.save(session);
         } else {
-            // Fetch Topic
             Topic topic = topicRepository.findById(request.topicId())
                     .orElseThrow(() -> new NotFoundException("No skill tag with id %s"
                             .formatted(request.topicId())));
-
-            // Fetch First question
-            Question firstQuestion = questionRepository.findRandomByTopicId(request.topicId())
-                    .orElseThrow(() -> new NotFoundException("No question found for skill %s"
-                            .formatted(topic.getSkill())));
-
-            // Create session entity
-            session = mapper.toEntity(studentId, firstQuestion);
+            session = new Session();
+            session.setStudentId(studentId);
+            session.setTopic(topic);
+            session.setStartedAt(Instant.now());
+            session.setStatus(SessionEventType.STARTED);
+            question = questions.askNext(session, 0);
         }
 
-        session = repository.save(session);
+        producer.publishSessionEvent(mapper.toSessionEvent(session));
 
-        // send session event
-        SessionEvent event = mapper.toSessionEvent(session);
-        producer.publishSessionEvent(event);
-
-        return mapper.toStartSessionResponse(session);
+        return new StartSessionResponse(session.getId(), session.getStartedAt().toEpochMilli(), question);
     }
 
     @Override
     public List<SessionResponse> getAllSessions(UUID studentId, SessionSearchCriteria criteria) {
-        Specification<Session> specification = SessionSpecification.of(studentId, criteria);
-        List<Session> all = repository.findAll(specification);
-        return mapper.toResponseList(all);
+        return repository.findAll(SessionSpecification.of(studentId, criteria)).stream()
+                .map(session -> mapper.toResponse(session, null))
+                .toList();
     }
 
     @Override
@@ -79,7 +75,7 @@ public class SessionServiceImpl implements SessionService {
         Session session = repository.findByIdAndStudentId(sessionId, studentId)
                 .orElseThrow(() -> new NotFoundException("No session with id"));
 
-        return mapper.toResponse(session);
+        return mapper.toResponse(session, questions.getCurrentQuestion(session));
     }
 
     @Override
@@ -87,6 +83,11 @@ public class SessionServiceImpl implements SessionService {
         Session session = repository.findByIdAndStudentId(request.sessionId(), studentId)
                 .orElseThrow(() -> new NotFoundException("No session with id"));
         session.setStatus(request.eventType());
+        // Other events are only published: saving them would restart the time spent on the current question
+        if (request.eventType() == SessionEventType.COMPLETED && session.getEndedAt() == null) {
+            session.setEndedAt(Instant.now());
+            session = repository.save(session);
+        }
         SessionEvent sessionEvent = mapper.toSessionEvent(session);
         producer.publishSessionEvent(sessionEvent);
         return mapper.toSessionEventResponse(sessionEvent);

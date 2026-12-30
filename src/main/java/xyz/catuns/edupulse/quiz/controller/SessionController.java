@@ -7,6 +7,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -36,7 +37,7 @@ public class SessionController {
             description = "HTTP Status CREATED")
     public ResponseEntity<StartSessionResponse> startSession(
             @AuthenticationPrincipal Jwt token,
-            @RequestBody StartSessionRequest request
+            @Valid @RequestBody StartSessionRequest request
     ){
         StartSessionResponse response = sessionService.startSession(studentService.currentStudentId(token), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);

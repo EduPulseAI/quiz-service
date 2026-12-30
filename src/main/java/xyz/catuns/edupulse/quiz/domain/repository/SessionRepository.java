@@ -17,7 +17,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
 
     @Query("SELECT s FROM Session s " +
             "WHERE s.studentId = :studentId " +
-            "   AND s.currentQuestion.topic.id = :topicId " +
+            "   AND s.topic.id = :topicId " +
             "   AND s.status != 'COMPLETED' " +
             "ORDER BY s.updatedAt DESC ")
     List<Session> findActiveByStudentIdAndTopicId(

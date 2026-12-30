@@ -3,6 +3,7 @@ package xyz.catuns.edupulse.quiz.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -32,7 +33,7 @@ public class TopicController {
             responseCode = "201",
             description = "HTTP Status CREATED")
     public ResponseEntity<TopicResponse> createTopic(
-            @RequestBody CreateTopicRequest request
+            @Valid @RequestBody CreateTopicRequest request
     ){
         TopicResponse response = topicService.createTopic(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);

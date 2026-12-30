@@ -1,4 +1,8 @@
 spring:
+  http:
+    serviceclient:
+      question-bank:
+        base-url: ${QUESTION_BANK_URL}
   datasource:
     url: jdbc:postgresql://${DATABASE_HOST:}:${DATABASE_PORT:5432}/${DATABASE_NAME:quiz_service}
   jpa:

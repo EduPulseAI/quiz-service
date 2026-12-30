@@ -19,6 +19,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Answer options for one question version. Never updated: a change is a new row, and the newest is current. */
@@ -66,4 +67,8 @@ public class McqOptionSet {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    public Optional<Option> option(UUID optionId) {
+        return options.stream().filter(option -> option.id().equals(optionId)).findFirst();
+    }
 }

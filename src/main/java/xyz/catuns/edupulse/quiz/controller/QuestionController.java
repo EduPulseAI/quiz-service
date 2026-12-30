@@ -5,16 +5,18 @@ import xyz.catuns.edupulse.quiz.service.StudentService;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import xyz.catuns.edupulse.quiz.domain.dto.question.GenerateQuestionsRequest;
 import xyz.catuns.edupulse.quiz.domain.dto.question.GenerateQuestionsResponse;
-import xyz.catuns.edupulse.quiz.domain.dto.question.QuestionResponse;
-import xyz.catuns.edupulse.quiz.domain.entity.DifficultyLevel;
+import xyz.catuns.edupulse.quiz.domain.dto.question.QuizQuestion;
 import xyz.catuns.edupulse.quiz.service.QuestionGenerationService;
 import xyz.catuns.edupulse.quiz.service.QuestionService;
 
@@ -55,12 +57,13 @@ public class QuestionController {
     @ApiResponse(
             responseCode = "200",
             description = "HTTP Status OK")
-    public ResponseEntity<QuestionResponse> getNextQuestion(
+    public ResponseEntity<QuizQuestion> getNextQuestion(
             @AuthenticationPrincipal Jwt token,
             @RequestParam("sessionId") UUID sessionId,
-            @RequestParam("difficulty") DifficultyLevel difficulty
+            @Parameter(description = "How much harder (up to 2) or easier (down to -2) than the current question")
+            @RequestParam(name = "adjustment", defaultValue = "0") @Min(-2) @Max(2) int adjustment
     ) {
-        QuestionResponse response = questionService.getNextQuestion(studentService.currentStudentId(token), sessionId, difficulty);
+        QuizQuestion response = questionService.getNextQuestion(studentService.currentStudentId(token), sessionId, adjustment);
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 
