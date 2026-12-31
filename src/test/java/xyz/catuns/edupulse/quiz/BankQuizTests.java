@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
@@ -273,6 +274,64 @@ class BankQuizTests extends ApiTest {
             send(put("/api/quiz/admin/questions/" + path + "/options").contentType(MediaType.APPLICATION_JSON)
                     .content(OPTIONS), editor).andExpect(status().isNotFound());
         }
+    }
+
+    @Test
+    void editorsFindQuestionsAndSeeWhichHaveOptions() throws Exception {
+        String editor = auth0("github|2", null, "options:write");
+        UUID ready = question(3, "java", "kafka");
+        UUID edited = question(3, "java");
+        BANK.edit(edited, "Compare C++ & Java, 100% honestly");
+        UUID retired = question(3, "java");
+        BANK.retire(retired);
+        UUID sql = BANK.add(null, "sql");
+
+        search(editor).andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.items[*].id", containsInAnyOrder(ready.toString(), edited.toString(), sql.toString())));
+        search(editor, "tags", "java,kafka").andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(ready.toString()))
+                .andExpect(jsonPath("$.items[0].text").value("Question " + ready))
+                .andExpect(jsonPath("$.items[0].tags.length()").value(2))
+                .andExpect(jsonPath("$.items[0].hasOptions").value(true));
+        search(editor, "tags", "sql,kafka", "tagMode", "ANY").andExpect(jsonPath("$.total").value(2));
+        // Its options are for version 1
+        search(editor, "q", "c++ & java, 100%").andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].version").value(2))
+                .andExpect(jsonPath("$.items[0].hasOptions").value(false));
+        search(editor, "q", "nothing like this").andExpect(jsonPath("$.items").isEmpty());
+        search(editor, "page", "1", "size", "2").andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.page").value(1)).andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.total").value(3));
+    }
+
+    /** S4 */
+    @Test
+    void onlyEditorsSearchTheBank() throws Exception {
+        for (String token : List.of(ada, auth0("github|2", null, "quiz:take", "options:read"), authService("a@b.c"))) {
+            send(get("/api/quiz/admin/questions"), token).andExpect(status().isForbidden());
+        }
+        assertThat(BANK.requests).isEmpty();
+    }
+
+    @Test
+    void searchesTheBankWouldRefuseAreBadRequests() throws Exception {
+        String editor = auth0("github|2", null, "options:write");
+        String manyTags = String.join(",", java.util.Collections.nCopies(21, "a"));
+        for (String[] param : new String[][]{{"page", "-1"}, {"size", "0"}, {"size", "101"}, {"tagMode", "some"},
+                {"q", "x".repeat(201)}, {"tags", "x".repeat(101)}, {"tags", manyTags}}) {
+            send(get("/api/quiz/admin/questions").param(param[0], param[1]), editor).andExpect(status().isBadRequest());
+        }
+        assertThat(BANK.requests).isEmpty();
+        BANK.down = true;
+        send(get("/api/quiz/admin/questions"), editor).andExpect(status().isServiceUnavailable());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions search(String token, String... params) throws Exception {
+        var request = get("/api/quiz/admin/questions");
+        for (int i = 0; i < params.length; i += 2) {
+            request.param(params[i], params[i + 1]);
+        }
+        return send(request, token).andExpect(status().isOk());
     }
 
     @Test

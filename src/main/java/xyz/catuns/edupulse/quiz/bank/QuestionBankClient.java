@@ -20,6 +20,10 @@ interface QuestionBankClient {
     @GetExchange("/questions")
     Page search(@RequestParam String tags, @RequestParam String tagMode, @RequestParam int page, @RequestParam int size);
 
+    @GetExchange("/questions")
+    Found find(@RequestParam(required = false) String q, @RequestParam(required = false) String tags,
+               @RequestParam String tagMode, @RequestParam int page, @RequestParam int size);
+
     @GetExchange("/questions/{id}?include=intensity")
     BankQuestion get(@PathVariable UUID id, @RequestParam int version);
 
@@ -33,6 +37,9 @@ interface QuestionBankClient {
     }
 
     record Hit(UUID id, int version) {
+    }
+
+    record Found(List<BankQuestion> items, long total) {
     }
 
     record BatchRequest(List<UUID> ids, List<String> include) {

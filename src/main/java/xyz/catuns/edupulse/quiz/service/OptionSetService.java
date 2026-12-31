@@ -2,14 +2,19 @@ package xyz.catuns.edupulse.quiz.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import xyz.catuns.edupulse.quiz.bank.BankQuestion;
 import xyz.catuns.edupulse.quiz.bank.QuestionBank;
+import xyz.catuns.edupulse.quiz.domain.dto.option.QuestionSearchResponse;
 import xyz.catuns.edupulse.quiz.domain.dto.option.WriteOptionSetRequest;
 import xyz.catuns.edupulse.quiz.domain.entity.McqOptionSet;
+import xyz.catuns.edupulse.quiz.domain.entity.TagMode;
 import xyz.catuns.edupulse.quiz.domain.repository.McqOptionSetRepository;
 import xyz.catuns.spring.base.exception.controller.NotFoundException;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -44,6 +49,18 @@ public class OptionSetService {
                 .build());
         pool.clear();
         return saved;
+    }
+
+    /** Searches the bank and marks the questions whose current version already has options. */
+    public QuestionSearchResponse search(String text, List<String> tags, TagMode mode, int page, int size) {
+        QuestionBank.Found found = bank.find(text, tags, mode, page, size);
+        Set<McqOptionSetRepository.VersionRef> written = new HashSet<>(repository.findVersionsWithOptions(
+                found.questions().stream().map(BankQuestion::id).toList()));
+        return new QuestionSearchResponse(found.questions().stream()
+                .map(question -> new QuestionSearchResponse.Item(question.id(), question.version(), question.body(),
+                        question.tags(), written.contains(
+                                new McqOptionSetRepository.VersionRef(question.id(), question.version()))))
+                .toList(), page, size, found.total());
     }
 
     public McqOptionSet current(UUID questionId, int version) {
