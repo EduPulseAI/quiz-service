@@ -44,6 +44,17 @@ public class QuestionBank {
         return versions;
     }
 
+    /** One page of a search. {@code questions} have no intensity. */
+    public record Found(List<BankQuestion> questions, long total) {
+    }
+
+    /** Active questions matching the text and the tags. Without either, all of them, newest first. */
+    public Found find(String text, List<String> tagLabels, TagMode mode, int page, int size) {
+        String tags = tagLabels.isEmpty() ? null : String.join(",", tagLabels);
+        QuestionBankClient.Found found = call(() -> client.find(text, tags, mode.name().toLowerCase(), page, size));
+        return new Found(found.items(), found.total());
+    }
+
     /** Current versions with tags and intensity, retired questions included. Unknown IDs are left out. */
     public List<BankQuestion> current(List<UUID> ids) {
         List<BankQuestion> questions = new ArrayList<>();

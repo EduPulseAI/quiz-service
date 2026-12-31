@@ -96,13 +96,17 @@ class FakeBank {
 
     private Object search(Map<String, String> query) {
         TreeSet<String> wanted = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        wanted.addAll(List.of(query.get("tags").split(",")));
+        if (query.containsKey("tags")) {
+            wanted.addAll(List.of(query.get("tags").split(",")));
+        }
+        String text = query.getOrDefault("q", "").toLowerCase();
         boolean all = query.get("tagMode").equals("all");
         int size = Integer.parseInt(query.get("size"));
         List<Map<String, Object>> hits = new ArrayList<>();
         questions.forEach((id, q) -> {
             long matched = q.tags().stream().filter(wanted::contains).count();
-            if (q.active() && (all ? matched == wanted.size() : matched > 0)) {
+            if (q.active() && q.bodies().getLast().toLowerCase().contains(text)
+                    && (wanted.isEmpty() || all ? matched == wanted.size() : matched > 0)) {
                 hits.add(view(id, q, q.bodies().size(), false));
             }
         });
